@@ -3,16 +3,17 @@
   "settings":{
     "save": "💾 Save",
     "settings": "SySpell Settings",
-    "didntSave": "⚠️ SySpell Settings were not saved. Open the Settings dialog and click the Save button, or click <a href='#'>here</a> to permanently discard your changes.",
     "sections": {
       "general": "⚙ General",
       "generalTip": "💡 Welcome to the SySpell settings! Here you can configure how the plugin behaves. Click the Save button to save and apply your settings, or close this dialog to exit without saving.",
       "online": "🌐 Online checker",
       "onlineTip": "💡 These settings are only relevant if \"Offline Mode\" is disabled in the plugin's General settings.",
+      "onlineActive": "Active - Online mode is enabled. These settings will be applied.",
+      "onlineInactive": "Inactive - Offline mode is enabled. These settings won't be used.",
       "offline": "🔒 Local checker",
       "offlineTip": "💡 These settings are only relevant if \"Offline Mode\" is enabled in the plugin's General settings.",
-      "currentlyOffline": "Offline mode is currently disabled.",
-      "currentlyOnline": "Offline mode is currently enabled."
+      "offlineActive": "Active - Offline mode is enabled. These settings will be applied.",
+      "offlineInactive": "Inactive - Online mode is enabled. These settings won't be used."
     },
     "info": {
       "title": "Information",

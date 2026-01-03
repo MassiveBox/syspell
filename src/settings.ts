@@ -1,5 +1,5 @@
 import SpellCheckPlugin from "@/index";
-import {Dialog, showMessage} from "siyuan";
+import {Dialog} from "siyuan";
 import SettingsUI from "@/settingsUI.svelte";
 import {LanguageTool} from "@/languagetool";
 
@@ -8,6 +8,9 @@ export type SettingsUIGroup = {
     name: string
     tip: string
     items: ISettingItem[]
+    // Optional: specifies when this section's settings are active
+    // Format: { key: string, value: any } - section is active when settings[key] === value
+    activeWhen?: { key: string, value: any, activeLabel: string, inactiveLabel: string }
 }
 
 export class Settings {
@@ -18,7 +21,6 @@ export class Settings {
 
     private plugin: SpellCheckPlugin
     private settings: object
-    public changedDialog: boolean = false
 
     constructor(plugin: SpellCheckPlugin) {
         this.plugin = plugin
@@ -61,18 +63,27 @@ export class Settings {
             height: "80%",
             destroyCallback: () => {
                 panel.$destroy();
-                if(this.changedDialog) {
-                    showMessage(this.plugin.i18nx.settings.didntSave, -1, 'info')
-                }
             }
         });
+        
         await this.populateUIGroupsAndSetMissing() // refresh UI groups to ensure consistency between this.settings and UI data
+        
         let panel = new SettingsUI({
             target: dialog.element.querySelector("#SettingPanel"),
             props: {
                 i18n: this.plugin.i18nx,
                 groups: this.settingsUIGroups,
-                settings: this
+                settings: this,
+                onSave: async () => {
+                    await this.save();
+                    dialog.destroy();
+                    window.location.reload();
+                },
+                onCancel: () => {
+                    // Reload settings to discard changes
+                    this.load();
+                    dialog.destroy();
+                }
             }
         });
 
@@ -149,7 +160,13 @@ export class Settings {
                     this.settingsItem('textinput', 'preferredVariants', 'en-US,de-DE'),
                     this.settingsItem('select', 'defaultLanguage', 'auto', languagesKVWithAuto),
                     this.settingsItem('checkbox', 'reportAuto', false)
-                ]
+                ],
+                activeWhen: {
+                    key: 'offline',
+                    value: false,
+                    activeLabel: to.sections.onlineActive,
+                    inactiveLabel: to.sections.onlineInactive
+                }
             },
             {
                 id: 2,
@@ -157,7 +174,13 @@ export class Settings {
                 tip: to.sections.offlineTip,
                 items: [
                     this.settingsItem('textinput', 'offlineDicts', 'en'),
-                ]
+                ],
+                activeWhen: {
+                    key: 'offline',
+                    value: true,
+                    activeLabel: to.sections.offlineActive,
+                    inactiveLabel: to.sections.offlineInactive
+                }
             }
         ]
     }
