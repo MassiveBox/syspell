@@ -1,6 +1,3 @@
-import {getBlockAttrs} from "@/api";
-import SpellCheckPlugin from "@/index";
-
 export class ProtyleHelper {
 
     private contentElement: Element
@@ -42,7 +39,7 @@ export class ProtyleHelper {
     }
 
     public static getElementAtTextIndex(root: Element, index: number): Node {
-        if(!root) { return }
+        if (!root) { return }
         let currentOffset = 0;
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
 
@@ -75,15 +72,6 @@ export class ProtyleHelper {
             i++;
         }
         return null;
-    }
-
-    public static async getDocumentSettings(docID: string, enabledByDefault: boolean, defaultLanguage: string): Promise<{enabled: boolean, language: string} | null> {
-        const attrs = await getBlockAttrs(docID)
-        if(attrs == null) { return null }
-        return {
-            enabled: (SpellCheckPlugin.ENABLED_ATTR in attrs) ?  attrs[SpellCheckPlugin.ENABLED_ATTR] == 'true' : enabledByDefault,
-            language: (SpellCheckPlugin.LANGUAGE_ATTR in attrs) ? attrs[SpellCheckPlugin.LANGUAGE_ATTR] : defaultLanguage
-        }
     }
 
     public getBlockElements(): Element[] {

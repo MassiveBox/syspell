@@ -1,12 +1,10 @@
-import {Menu, showMessage, subMenu} from 'siyuan';
+import { showMessage, subMenu } from 'siyuan';
 import SpellCheckPlugin from "@/index";
-import {getBlockAttrs, setBlockAttrs} from "@/api";
-import {ProtyleHelper} from "@/protyleHelper";
-import {Analytics} from "@/analytics";
 
 export class Menus {
 
     private plugin: SpellCheckPlugin
+
     public constructor(plugin: SpellCheckPlugin) {
         this.plugin = plugin
     }
@@ -29,7 +27,7 @@ export class Menus {
             }
         })
 
-        if(suggestion.typeName == 'UnknownWord') {
+        if (suggestion.typeName == 'UnknownWord') {
             // add to dictionary
             menu.addItem({
                 icon: 'add',
@@ -45,7 +43,7 @@ export class Menus {
         }
 
         // corrections
-        suggestion.replacements.forEach((replacement, correctionNumber) => {
+        suggestion.replacements.forEach((replacement: string, correctionNumber: number) => {
             menu.addItem({
                 icon: 'spellcheck',
                 label: replacement,
@@ -53,9 +51,9 @@ export class Menus {
                     void this.plugin.analytics.sendEvent('menu-click-correct', {
                         'type': suggestion.typeName
                     });
-                    if(this.plugin.settings.get('experimentalCorrect')) {
+                    if (this.plugin.settings.get('experimentalCorrect')) {
                         void this.plugin.suggestions.correctSuggestion(blockID, suggestionNumber, correctionNumber)
-                    }else{
+                    } else {
                         void navigator.clipboard.writeText(replacement)
                         showMessage(this.plugin.i18nx.errors.correctionNotEnabled, 5000, 'info')
                     }
@@ -65,85 +63,15 @@ export class Menus {
 
     }
 
-    public async addSettingsToDocMenu(docID: string, menu: subMenu) {
-
-        let submenu = []
-
-        submenu.push({
-            icon: 'info',
-            label: this.plugin.i18nx.docMenu.documentStatus,
-            click: async () => {
-                const settings = await ProtyleHelper.getDocumentSettings(docID, this.plugin.settings.get('enabledByDefault'), this.plugin.settings.get('defaultLanguage'))
-                if(settings == null) {
-                    void this.plugin.analytics.sendEvent('docmenu-click-info-notebook');
-                    showMessage(this.plugin.i18nx.errors.notImplementedNotebookSettings, 5000, 'info')
-                    return
-                }
-                showMessage(`
-                    <b>${this.plugin.i18nx.docMenu.documentStatus}</b><br />
-                    ${this.plugin.i18nx.docMenu.status}: ${settings.enabled ? this.plugin.i18nx.docMenu.enabled : this.plugin.i18nx.docMenu.disabled}<br />
-                    ${this.plugin.i18nx.docMenu.language}: ${settings.language}
-                `, 5000, 'info')
-                void this.plugin.analytics.sendEvent('docmenu-click-info');
-            }
-        })
-
-        submenu.push({
-            icon: 'toggle',
-            label: this.plugin.i18nx.docMenu.toggleSpellCheck,
-            click: async () => {
-                void this.plugin.analytics.sendEvent('docmenu-click-toggle');
-                const attrs = await getBlockAttrs(docID)
-                const settings = await ProtyleHelper.getDocumentSettings(docID, this.plugin.settings.get('enabledByDefault'), this.plugin.settings.get('defaultLanguage'))
-                if(settings == null) {
-                    void this.plugin.analytics.sendEvent('docmenu-click-info-notebook');
-                    showMessage(this.plugin.i18nx.errors.notImplementedNotebookSettings, 5000, 'info')
-                    return
-                }
-                attrs[SpellCheckPlugin.ENABLED_ATTR] = settings.enabled ? 'false' : 'true'
-                await setBlockAttrs(docID, attrs)
-                location.reload()
-            }
-        })
-
-        async function setLang(lang: string, analytics: Analytics) {
-            const attrs = await getBlockAttrs(docID)
-            attrs[SpellCheckPlugin.LANGUAGE_ATTR] = lang
-            await setBlockAttrs(docID, attrs)
-            void analytics.sendEvent('docmenu-click-setlang-2', {
-                'language': lang
-            });
-            location.reload()
-        }
-
-        submenu.push({
-            icon: 'language',
-            label: this.plugin.i18nx.docMenu.setDocumentLanguage,
-            click: async (_, ev: MouseEvent) => {
-                void this.plugin.analytics.sendEvent('docmenu-click-setlang-1');
-                const languages = await this.plugin.onlineSpellChecker.getLanguages()
-                const langMenu = new Menu('spellCheckLangMenu');
-                langMenu.addItem({
-                    icon: 'autodetect',
-                    label: this.plugin.i18nx.docMenu.autodetectLanguage,
-                    click: async () => setLang('auto', this.plugin.analytics)
-                });
-                languages.forEach(language => {
-                    langMenu.addItem({
-                        icon: 'language',
-                        label: language.name + ' [' + language.longCode + ']',
-                        click: async () => setLang(language.longCode, this.plugin.analytics)
-                    });
-                });
-                langMenu.open({ x: ev.clientX, y: ev.clientY });
-
-            }
-        })
+    public async addSettingsToDocMenu(id: string, isNotebook: boolean, menu: subMenu) {
 
         menu.addItem({
             icon: 'spellcheck',
-            label: this.plugin.i18nx.syspell,
-            submenu: submenu
+            label: this.plugin.i18nx.settings.settings,
+            click: async () => {
+                void this.plugin.analytics.sendEvent('docmenu-click-settings');
+                await this.plugin.documentSettings.openSettingsDialog(id, isNotebook);
+            }
         })
 
     }

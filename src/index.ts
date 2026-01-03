@@ -1,14 +1,15 @@
-import {IProtyle, Plugin, showMessage} from 'siyuan';
-import {ProtyleHelper} from "@/protyleHelper";
-import {Style} from "@/style";
-import {Analytics} from "@/analytics";
-import {SuggestionEngine} from "@/suggestions";
-import {Menus} from "@/menus";
-import {ESpellChecker} from "@/espells";
-import {LanguageTool, LanguageToolSettings} from "@/languagetool";
-import {HunspellDictManager} from "@/hunspellDictManager";
-import {Language} from "@/spellChecker";
-import {Settings} from "@/settings";
+import { IProtyle, Plugin, showMessage } from 'siyuan';
+import { ProtyleHelper } from "@/protyleHelper";
+import { Style } from "@/style";
+import { Analytics } from "@/analytics";
+import { SuggestionEngine } from "@/suggestions";
+import { Menus } from "@/menus";
+import { ESpellChecker } from "@/espells";
+import { LanguageTool, LanguageToolSettings } from "@/languagetool";
+import { HunspellDictManager } from "@/hunspellDictManager";
+import { Language } from "@/spellChecker";
+import { Settings } from "@/settings";
+import { DocumentSettings } from "@/documentSettings";
 
 
 export default class SpellCheckPlugin extends Plugin {
@@ -17,15 +18,13 @@ export default class SpellCheckPlugin extends Plugin {
     private currentlyEditing: { protyle: ProtyleHelper, enabled: boolean, language: string };
 
     public settings: Settings;
-    public suggestions: SuggestionEngine
-    public analytics: Analytics
+    public documentSettings: DocumentSettings;
+    public suggestions: SuggestionEngine;
+    public analytics: Analytics;
     public i18nx: any; // This object is just a copy of i18n, but with type "any" to not trigger type errors
 
-    public offlineSpellChecker: ESpellChecker
-    public onlineSpellChecker: LanguageTool
-
-    public static ENABLED_ATTR = 'custom-spellcheck-enable'
-    public static LANGUAGE_ATTR = 'custom-spellcheck-language'
+    public offlineSpellChecker: ESpellChecker;
+    public onlineSpellChecker: LanguageTool;
 
     async onload() {
 
@@ -34,6 +33,10 @@ export default class SpellCheckPlugin extends Plugin {
 
         this.settings = new Settings(this)
         await this.settings.load()
+        
+        this.documentSettings = new DocumentSettings(this)
+        await this.documentSettings.load()
+        
         this.analytics = new Analytics(this.settings.get('analytics'));
         this.suggestions = new SuggestionEngine(this)
         this.menus = new Menus(this)
@@ -77,21 +80,37 @@ export default class SpellCheckPlugin extends Plugin {
         })
 
         this.eventBus.on('open-menu-doctree', async (event) => {
-            const docID = ProtyleHelper.getNodeId(event.detail.elements[0]) // @TODO this is ugly, why does the event not carry the docID?
-            void this.menus.addSettingsToDocMenu(docID, event.detail.menu)
+            const element = event.detail.elements[0];
+            const docId = ProtyleHelper.getNodeId(element);
+            
+            if (docId) {
+                // This is a document
+                void this.menus.addSettingsToDocMenu(docId, false, event.detail.menu);
+            } else {
+                // Not a document - check if it's a notebook
+                // Notebooks have data-type="navigation-root" and the ID is on the parent ul element
+                const dataType = element.getAttribute('data-type');
+                if (dataType === 'navigation-root') {
+                    // The notebook ID is on the parent ul element's data-url attribute
+                    const parentUl = element.parentElement;
+                    const notebookId = parentUl?.getAttribute('data-url');
+                    if (notebookId) {
+                        void this.menus.addSettingsToDocMenu(notebookId, true, event.detail.menu);
+                    }
+                }
+            }
         })
 
         this.eventBus.on('switch-protyle', async (event) => {
             void this.suggestions.forAllBlocksSuggest(false, true)
-            const documentSettings = await ProtyleHelper.getDocumentSettings(event.detail.protyle.block.id,
-                this.settings.get('enabledByDefault'), this.settings.get('defaultLanguage'))
-            if(documentSettings.language == 'auto' && !this.settings.get('offline') && this.settings.get('reportAuto')) {
+            const resolvedSettings = await this.documentSettings.resolveSettings(event.detail.protyle.block.id);
+            if (resolvedSettings.language == 'auto' && !this.settings.get('offline') && this.settings.get('reportAuto')) {
                 showMessage(this.i18nx.errors.autoLanguage, -1, 'info')
             }
             this.currentlyEditing = {
                 protyle: new ProtyleHelper(event.detail.protyle.contentElement),
-                enabled: documentSettings.enabled,
-                language: documentSettings.language
+                enabled: resolvedSettings.enabled,
+                language: resolvedSettings.language
             }
             new ResizeObserver(
                 this.suggestions.forAllBlocksSuggest.bind(this.suggestions)
@@ -124,11 +143,10 @@ export default class SpellCheckPlugin extends Plugin {
         const protyle = new ProtyleHelper(event.detail.protyle.contentElement)
         const docID = event.detail.protyle.block.id
 
-        const settings = await ProtyleHelper.getDocumentSettings(docID,
-            this.settings.get('enabledByDefault'), this.settings.get('defaultLanguage'))
+        const resolvedSettings = await this.documentSettings.resolveSettings(docID);
 
-        if(settings.enabled) {
-            await this.suggestions.storeBlocks(protyle, settings.language)
+        if (resolvedSettings.enabled) {
+            await this.suggestions.storeBlocks(protyle, resolvedSettings.language)
             const useOnline = !this.settings.get('offline');
             void this.suggestions.forAllBlocksSuggest(true, true, useOnline ? undefined : 10);
         }
@@ -140,15 +158,15 @@ export default class SpellCheckPlugin extends Plugin {
         this.onlineSpellChecker = new LanguageTool(<LanguageToolSettings>this.settings.dump())
         const offlineLanguages = this.settings.get('offlineDicts').split(',')
 
-        let langs: {aff: string, dic: string, language: Language}[] = []
+        let langs: { aff: string, dic: string, language: Language }[] = []
 
         try {
-            for(const lang of offlineLanguages) {
+            for (const lang of offlineLanguages) {
                 const { aff, dic } = await HunspellDictManager.loadDictionary(lang, true)
-                langs.push({aff: aff, dic: dic, language: {name: lang, code: lang, longCode: lang}})
+                langs.push({ aff: aff, dic: dic, language: { name: lang, code: lang, longCode: lang } })
             }
             this.offlineSpellChecker = new ESpellChecker(langs)
-        }catch (e){
+        } catch (e) {
             console.error(e)
             showMessage(this.i18nx.errors.hunspellLoadError + e, -1, 'error')
         }
